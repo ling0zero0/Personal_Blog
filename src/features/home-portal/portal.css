@@ -12,6 +12,8 @@
 
 .portal-stage {
   --open: 0;
+  --portal-x: 0;
+  --portal-y: 0;
   position: sticky;
   top: 0;
   height: 100svh;
@@ -19,7 +21,8 @@
   overflow: hidden;
   background: #0b0b0a;
   color: #fff;
-  perspective: 1800px;
+  perspective: 2200px;
+  transform-style: preserve-3d;
   isolation: isolate;
   outline: 0;
 }
@@ -41,6 +44,12 @@
   inset: 0;
   width: 100%;
   height: 100%;
+}
+
+.inner-world {
+  transform: translate3d(calc(var(--portal-x) * -4px), calc(var(--portal-y) * -3px), -120px) scale(1.02);
+  transform-style: preserve-3d;
+  will-change: transform;
 }
 
 .inner-world img {
@@ -65,6 +74,8 @@
   font-weight: 500;
   line-height: .75;
   opacity: clamp(0, calc((var(--open) - .32) * 2.2), 1);
+  transform: translate3d(calc(var(--portal-x) * -8px), calc(var(--portal-y) * -5px), -80px);
+  will-change: transform;
 }
 
 .inner-copy {
@@ -77,6 +88,7 @@
   justify-content: center;
   padding: calc(var(--header-h) + 36px) var(--pad) 42px clamp(110px, 24vw, 520px);
   text-align: left;
+  transform-style: preserve-3d;
   opacity: clamp(0, calc((var(--open) - .38) * 2.5), 1);
   transform: translateY(calc((1 - var(--open)) * 38px));
   pointer-events: none;
@@ -93,6 +105,8 @@
   background: var(--paper);
   color: #11110f;
   box-shadow: -16px 16px 0 var(--accent);
+  transform: translate3d(calc(var(--portal-x) * 14px), calc(var(--portal-y) * 9px), 110px);
+  will-change: transform;
 }
 
 .inner-card::before {
@@ -188,6 +202,7 @@
 }
 
 .door {
+  --door-lift: 0px;
   position: absolute;
   z-index: 5;
   top: 0;
@@ -203,7 +218,7 @@
   backface-visibility: hidden;
   will-change: transform;
   opacity: clamp(0, calc((1 - var(--open)) * 5), 1);
-  contain: layout paint style;
+  contain: layout style;
   transition: filter .45s var(--ease);
 }
 
@@ -214,6 +229,27 @@
   inset: 0;
   border: clamp(3px, .45vw, 7px) solid #0a0a09;
   pointer-events: none;
+}
+
+.door::after {
+  content: '';
+  position: absolute;
+  z-index: 3;
+  inset: 14px;
+  border: 1px solid #ffffff2b;
+  pointer-events: none;
+  transform: translate3d(calc(var(--portal-x) * 5px), calc(var(--portal-y) * 4px), calc(24px + var(--door-lift)));
+  transition: transform .35s var(--ease), border-color .35s var(--ease);
+}
+
+.door:hover,
+.door:focus-visible {
+  --door-lift: 18px;
+}
+
+.door:hover::after,
+.door:focus-visible::after {
+  border-color: #ffffff66;
 }
 
 .door-past,
@@ -252,6 +288,8 @@
   width: 100vw;
   object-fit: cover;
   filter: contrast(1.08) saturate(.86);
+  transform: translateZ(0) scale(1.01);
+  will-change: transform;
   transition: filter .55s var(--ease), scale .7s var(--ease);
 }
 
@@ -260,9 +298,17 @@
   left: 0;
 }
 
+.door-past img {
+  clip-path: inset(0 50% 0 0);
+}
+
 .door-future picture,
 .door-future img {
   right: 0;
+}
+
+.door-future img {
+  clip-path: inset(0 0 0 50%);
 }
 
 .door:hover img,
@@ -296,7 +342,10 @@
   display: grid;
   gap: 14px;
   text-shadow: 0 3px 22px #000;
-  transform: translate3d(calc(var(--pointer-x) * 7px), calc(var(--pointer-y) * 5px), 34px) rotate(var(--copy-tilt));
+  transform-style: preserve-3d;
+  transform: translate3d(calc(var(--portal-x) * 22px), calc(var(--portal-y) * 14px), calc(120px + var(--door-lift))) rotateX(calc(var(--portal-y) * -.45deg)) rotateY(calc(var(--portal-x) * .6deg)) rotate(var(--copy-tilt));
+  will-change: transform;
+  transition: transform .35s var(--ease);
 }
 
 .door-future .door-copy {
@@ -321,6 +370,14 @@
   text-shadow: none;
   clip-path: polygon(2% 0, 100% 5%, 97% 100%, 0 94%);
   filter: drop-shadow(-8px 8px 0 var(--portal-accent));
+  transform: translateZ(14px);
+  transition: transform .35s var(--ease), filter .35s var(--ease);
+}
+
+.door:hover .door-copy b,
+.door:focus-visible .door-copy b {
+  transform: translateZ(28px) scale(1.02);
+  filter: drop-shadow(-11px 11px 0 var(--portal-accent));
 }
 
 .door-copy em {
@@ -347,11 +404,12 @@
 
 .door-past .door-number {
   left: var(--pad);
+  transform: translate3d(calc(var(--portal-x) * 10px), calc(var(--portal-y) * 6px), 60px) rotate(-2deg);
 }
 
 .door-future .door-number {
   right: var(--pad);
-  transform: rotate(2deg);
+  transform: translate3d(calc(var(--portal-x) * 10px), calc(var(--portal-y) * 6px), 60px) rotate(2deg);
 }
 
 .door-rail {
@@ -750,6 +808,17 @@
     width: 100%;
     height: 100%;
     object-position: center;
+    clip-path: none;
+  }
+
+  .door picture {
+    left: 0;
+    width: 100%;
+  }
+
+  .door-future picture {
+    right: 0;
+    left: auto;
   }
 
   .door-past {
@@ -916,6 +985,19 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .portal-stage {
+    --portal-x: 0 !important;
+    --portal-y: 0 !important;
+  }
+
+  .inner-world,
+  .inner-number,
+  .inner-card,
+  .door img,
+  .door-copy {
+    transform: none !important;
+  }
+
   .portal-scroll {
     height: 100svh;
   }

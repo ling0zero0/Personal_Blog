@@ -43,8 +43,10 @@ function initializePortal(feature: HTMLElement) {
   const controller = new AbortController();
   const { signal } = controller;
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+  const finePointer = matchMedia('(pointer: fine)');
   const dialogTriggers = new WeakMap<HTMLDialogElement, HTMLElement>();
   let frame = 0;
+  let parallaxFrame = 0;
   let progress = 0;
   let state: PortalState | undefined;
   let autoOpenAnimation: Animation | null = null;
@@ -53,6 +55,10 @@ function initializePortal(feature: HTMLElement) {
   let focusInnerOnOpen = false;
   let bodyWasLocked = false;
   let suppressDialogFocusRestore = false;
+  let parallaxTargetX = 0;
+  let parallaxTargetY = 0;
+  let parallaxX = 0;
+  let parallaxY = 0;
 
   const firstInnerControl = () => [...innerContent.querySelectorAll<HTMLElement>(focusableSelector)]
     .find((element) => element.getClientRects().length > 0 && getComputedStyle(element).visibility !== 'hidden');
@@ -62,6 +68,17 @@ function initializePortal(feature: HTMLElement) {
     state = nextState;
     portal.dataset.state = nextState;
     stage.dataset.state = nextState;
+
+    if (nextState !== 'closed') {
+      parallaxTargetX = 0;
+      parallaxTargetY = 0;
+      parallaxX = 0;
+      parallaxY = 0;
+      if (parallaxFrame) cancelAnimationFrame(parallaxFrame);
+      parallaxFrame = 0;
+      stage.style.setProperty('--portal-x', '0');
+      stage.style.setProperty('--portal-y', '0');
+    }
 
     const doorsAvailable = nextState === 'closed' && !reducedMotion.matches;
     const contentAvailable = nextState === 'open';
@@ -96,6 +113,71 @@ function initializePortal(feature: HTMLElement) {
     progress = normalized;
     stage.style.setProperty('--open', normalized.toFixed(4));
     applyState(nextState);
+  };
+
+  const setParallax = () => {
+    stage.style.setProperty('--portal-x', parallaxX.toFixed(4));
+    stage.style.setProperty('--portal-y', parallaxY.toFixed(4));
+  };
+
+  const animateParallax = () => {
+    parallaxFrame = 0;
+    parallaxX += (parallaxTargetX - parallaxX) * 0.14;
+    parallaxY += (parallaxTargetY - parallaxY) * 0.14;
+    setParallax();
+
+    const settled = Math.abs(parallaxTargetX - parallaxX) < 0.001
+      && Math.abs(parallaxTargetY - parallaxY) < 0.001;
+    if (settled) {
+      parallaxX = parallaxTargetX;
+      parallaxY = parallaxTargetY;
+      setParallax();
+      return;
+    }
+
+    parallaxFrame = requestAnimationFrame(animateParallax);
+  };
+
+  const scheduleParallax = () => {
+    if (!parallaxFrame && !reducedMotion.matches) parallaxFrame = requestAnimationFrame(animateParallax);
+  };
+
+  const resetParallax = () => {
+    parallaxTargetX = 0;
+    parallaxTargetY = 0;
+    if (state !== 'closed') {
+      parallaxX = 0;
+      parallaxY = 0;
+      if (parallaxFrame) cancelAnimationFrame(parallaxFrame);
+      parallaxFrame = 0;
+      setParallax();
+      return;
+    }
+    if (reducedMotion.matches) {
+      parallaxX = 0;
+      parallaxY = 0;
+      setParallax();
+      return;
+    }
+    scheduleParallax();
+  };
+
+  const updateParallaxTarget = (event: PointerEvent) => {
+    if (!finePointer.matches || reducedMotion.matches || state !== 'closed') return;
+    const bounds = stage.getBoundingClientRect();
+    if (!bounds.width || !bounds.height) return;
+    const centerX = bounds.left + bounds.width / 2;
+    const centerY = bounds.top + bounds.height / 2;
+    const normalize = (value: number) => {
+      const deadZone = 0.16;
+      const magnitude = Math.abs(value);
+      if (magnitude <= deadZone) return 0;
+      const eased = (magnitude - deadZone) / (1 - deadZone);
+      return Math.sign(value) * eased * eased;
+    };
+    parallaxTargetX = normalize((event.clientX - centerX) / (bounds.width / 2));
+    parallaxTargetY = normalize((event.clientY - centerY) / (bounds.height / 2));
+    scheduleParallax();
   };
 
   const getScrollProgress = () => {
@@ -153,6 +235,10 @@ function initializePortal(feature: HTMLElement) {
   addEventListener('touchstart', () => {
     if (isAutoOpening) cancelAutoOpenToScroll();
   }, { passive: true, signal });
+
+  stage.addEventListener('pointermove', updateParallaxTarget, { passive: true, signal });
+  stage.addEventListener('pointerleave', resetParallax, { passive: true, signal });
+  stage.addEventListener('pointercancel', resetParallax, { passive: true, signal });
 
   openDoorsButton?.addEventListener('click', () => {
     if (autoOpenAnimation) return;
@@ -215,6 +301,7 @@ function initializePortal(feature: HTMLElement) {
       autoOpenAnimation = null;
       isAutoOpening = false;
       portal.classList.remove('is-auto-opening');
+      resetParallax();
       applyProgress(1, 'open');
       return;
     }
@@ -228,6 +315,7 @@ function initializePortal(feature: HTMLElement) {
     suppressDialogFocusRestore = true;
     controller.abort();
     if (frame) cancelAnimationFrame(frame);
+    if (parallaxFrame) cancelAnimationFrame(parallaxFrame);
     autoOpenAnimation?.cancel();
     archiveDialogs.forEach((dialog) => {
       if (dialog.open) dialog.close();
